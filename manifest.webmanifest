@@ -1,0 +1,17 @@
+{
+  "id": "./",
+  "name": "GeneBlue Engineering｜工程計算工具箱",
+  "short_name": "GeneBlue 工具箱",
+  "lang": "zh-Hant-TW",
+  "description": "台灣工程單位換算、估算與 RC 圖解",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f5f7fb",
+  "theme_color": "#102646",
+  "icons": [
+    {"src":"./icons/icon-192.png","sizes":"192x192","type":"image/png","purpose":"any"},
+    {"src":"./icons/icon-512.png","sizes":"512x512","type":"image/png","purpose":"any"},
+    {"src":"./icons/maskable-512.png","sizes":"512x512","type":"image/png","purpose":"maskable"}
+  ]
+}
