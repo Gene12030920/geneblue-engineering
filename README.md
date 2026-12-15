@@ -1,6 +1,6 @@
 # GeneBlue Engineering｜工程計算工具箱
 
-繁體中文的工程單位換算、材料估算與 RC 數量學習工作台。採用原生 HTML、CSS 和 JavaScript ES Modules。運算、收藏與紀錄都在使用者的瀏覽器內執行。
+繁體中文的工程單位換算、材料估算與 RC 數量學習工作台。採用原生 HTML、CSS 和 JavaScript ES Modules。運算在使用者的瀏覽器內執行。訪客的收藏與紀錄留在目前的瀏覽器。登入後可將收藏和已儲存的計算紀錄同步到同一帳號。
 
 ## 本機執行
 
@@ -70,4 +70,14 @@ npm run test:browser
 
 從「個人設定」選「匯出 JSON」。備份包含收藏、最近使用、顯示偏好及使用者儲存的計算紀錄。在另一個瀏覽器或裝置開啟同一工具箱後，選「匯入 JSON」並確認還原，該瀏覽器的現有資料會被替換。清除瀏覽器網站資料會清除個人紀錄。
 
-`scripts/storage.js` 定義有版號的資料結構和本機儲存介面。後續可透過相同資料模型新增 Google Sheets／GAS 儲存提供者與同步流程。
+## 啟用 Google 登入與同步
+
+訪客可使用所有工具，並在目前的瀏覽器保存資料。啟用登入後，不同 Google 帳號各自擁有獨立的收藏與計算紀錄。登入使用者可在個人設定手動合併訪客資料。外觀、顯示精度及最近使用仍由目前的裝置管理。
+
+1. 在 Firebase Console 選擇或建立你擁有的專案，新增 **Web App**。
+2. 在 **Authentication → Sign-in method** 啟用 **Google**，並從 **Authentication → Settings → Authorized domains** 加入 `gene12030920.github.io`。如需本機測試，加入 `localhost`。
+3. 建立 **Cloud Firestore**，使用正式模式，將專案內的 [firestore.rules](firestore.rules) 貼到 **Firestore Database → Rules** 並發布。規則以登入的 UID 限制讀寫範圍。Firebase CLI 使用者也可執行 `firebase deploy --only firestore:rules --project 你的專案ID`。
+4. 將 **Project settings → Your apps → SDK setup and configuration → Config** 的 Web App 設定填到 `scripts/firebase-config.js` 的 `firebaseConfig`。只需要前端設定，包括 `apiKey`、`authDomain`、`projectId` 與 `appId`。請勿把服務帳戶金鑰或 Google OAuth client secret 放到原始碼。
+5. 提升 Service Worker 快取版號後推送至 `main`。等 GitHub Pages 部署完畢，在兩個視窗使用同一帳號驗證同步，再用不同帳號驗證資料隔離。
+
+帳號資料在瀏覽器有依帳號區隔的快取。登出會切回訪客資料。若使用共用電腦且想移除本機快取，可登出後清除這個網站的資料。

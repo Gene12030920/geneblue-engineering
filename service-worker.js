@@ -1,9 +1,10 @@
 const PREFIX = 'geneblue-engineering:' + new URL(self.registration.scope).pathname + ':';
-const CACHE = PREFIX + 'v1.0.0';
+const CACHE = PREFIX + 'v1.1.0';
 const ASSETS = [
   './','./index.html','./styles/main.css','./manifest.webmanifest','./icons/brand.svg','./icons/blueprint.svg',
   './icons/icon-192.png','./icons/icon-512.png','./icons/maskable-512.png',
   './scripts/app.js','./scripts/registry.js','./scripts/storage.js',
+  './scripts/firebase-config.js','./scripts/account-sync.js','./scripts/sync-model.js',
   './calculators/math.js','./calculators/conversion.js','./calculators/glass.js','./calculators/price.js','./calculators/engineering.js',
   './data/units.js','./data/materials.js',
   './components/icons.js','./components/html.js','./components/screens.js','./components/tool-view.js','./components/diagrams.js'

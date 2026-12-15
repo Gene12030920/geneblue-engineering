@@ -151,6 +151,7 @@ try {
   }
   checks.add(`${toolsList.length} 項註冊工具正常入口`);
   await clickAction(page,'settings');
+  await contains(page,'#dialog',/訪客可使用全部計算工具/);
   const backupPromise=page.waitForEvent('download');
   await clickAction(page,'export-json');
   const backup=await backupPromise;

@@ -48,6 +48,3 @@ export class LocalWorkspace {
     } catch { return false; }
   }
 }
-
-// A future synchronization provider can implement load() and save(state)
-// with the same versioned data model. LocalWorkspace is the active provider.

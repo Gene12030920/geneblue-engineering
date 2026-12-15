@@ -1,0 +1,22 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /users/{userId}/workspace/{entryId} {
+      function ownsWorkspace() {
+        return request.auth != null && request.auth.uid == userId;
+      }
+      function validEntry() {
+        let entry = request.resource.data;
+        return entry.keys().hasOnly(['kind', 'value'])
+          && ((entry.kind == 'favorite' && entryId.matches('f-.*')
+              && entry.value is string && entry.value.size() <= 60)
+            || (entry.kind == 'record' && entryId.matches('r-.*')
+              && entry.value is map
+              && entry.value.id is string && entry.value.id.size() <= 100
+              && entry.value.data is map));
+      }
+      allow read, delete: if ownsWorkspace();
+      allow create, update: if ownsWorkspace() && validEntry();
+    }
+  }
+}

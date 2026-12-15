@@ -1,4 +1,6 @@
 import {defaultsFor,findTools,registry} from './registry.js';
+import {AccountSync,accountAvailable} from './account-sync.js';
+import {mergeGuest} from './sync-model.js';
 import {decodeState,LocalWorkspace} from './storage.js';
 import {format} from '../calculators/math.js';
 import {convert} from '../calculators/conversion.js';
@@ -16,6 +18,7 @@ let localStore;
 try { localStore = window.localStorage; } catch { localStore = null; }
 const workspace = new LocalWorkspace(localStore);
 let state = workspace.load();
+let signedIn = null, syncStatus = '';
 let route = 'home', tool = null, entry = null, result = null, batch = [], errorMessage = '', installPrompt = null, offlineReady = false;
 let toastTimer, pendingEntry = null, searchIndex = -1, lastNumeric = null;
 const sessions = new Map();
@@ -37,8 +40,52 @@ function flash(text) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(()=>{toast.hidden=true;},2800);
 }
+const accountSync = new AccountSync({
+  storage:localStore,
+  onAccount(user,personal) {
+    const guest=workspace.load();
+    signedIn=user;
+    state=user?{...guest,...personal,recent:[]}:guest;
+    sessions.clear();
+    Object.assign(quick,{group:'area',from:'m²',to:'坪',value:'100'});
+    closeSearch();
+    entry=pendingEntry=incoming=null;
+    if(dialog.open) dialog.close();
+    renderPage();
+    if(user) {
+      flash('已登入 Google 帳號');
+      if(guest.records.length || guest.favorites.length) settingsView();
+    }
+  },
+  onData(personal) {
+    if(JSON.stringify([state.favorites,state.records])===JSON.stringify([personal.favorites,personal.records])) return;
+    Object.assign(state,personal);
+    if(!tool) renderPage();
+    else {
+      const star=$('.star-button',main);
+      if(star) setStar(star,state.favorites.includes(tool.id));
+    }
+  },
+  onStatus(status) {
+    syncStatus=status;
+    const indicator=$('#sync-status');
+    if(indicator) indicator.textContent=status;
+    const merge=$('[data-action="merge-guest"]',dialog);
+    if (merge) merge.disabled=!accountSync.ready;
+  }
+});
+
 function save() {
-  if (!workspace.save(state)) flash('瀏覽器儲存空間無法寫入，請先匯出備份。');
+  const deviceState = signedIn ? {...workspace.load(),settings:state.settings,unitPrefs:state.unitPrefs} : state;
+  const localSaved=workspace.save(deviceState);
+  const accountSaved=!signedIn || accountSync.save(state);
+  if(!localSaved || !accountSaved) flash('瀏覽器儲存空間無法寫入，請先匯出備份。');
+}
+
+function setStar(node,included) {
+  node.setAttribute('aria-pressed',String(included));
+  node.classList.toggle('starred',included);
+  $('span',node).textContent=included?'已收藏':'收藏';
 }
 function applySettings() {
   const dark = state.settings.theme==='dark' || (state.settings.theme==='system' && media.matches);
@@ -310,12 +357,19 @@ function modal(title,body) {
 }
 function settingsView() {
   const config=state.settings;
-  modal('個人設定',`<div class="dialog-body"><div class="field-grid">
+  const guest=workspace.load();
+  const accountSection = signedIn
+    ? `<p class="hint">${esc(signedIn.label)} · <span id="sync-status" role="status">${esc(syncStatus)}</span></p>
+       <p class="hint">收藏與已儲存的計算紀錄會同步到你的帳號。</p>
+       <div class="dialog-actions">${guest.favorites.length||guest.records.length?button('合併訪客資料','merge-guest','list','button',accountSync.ready?'':'disabled'):''}${button('登出','sign-out',null)}</div>`
+    : `<p class="hint">訪客可使用全部計算工具並在此瀏覽器儲存紀錄。${accountAvailable?'登入後可同步自己的紀錄與收藏。':'雲端登入等待網站管理員設定。'}</p>
+       ${accountAvailable?button('使用 Google 登入','sign-in',null,'button primary'):''}`;
+  modal('個人設定',`<div class="dialog-body"><h3>帳號與同步</h3>${accountSection}<h3>顯示設定</h3><div class="field-grid">
     <label class="field">外觀<select id="app-theme">${optionList([['system','跟隨系統'],['light','淺色'],['dark','深色']],config.theme)}</select></label>
     <label class="field">小數位數<select id="app-digits">${optionList(Array.from({length:9},(_,i)=>i),config.digits)}</select></label>
     <label class="field">捨入方式<select id="app-rounding">${optionList([['halfExpand','四捨五入'],['halfEven','四捨六入五成雙'],['ceil','向正無限大進位'],['floor','向負無限大捨去'],['trunc','直接截位']],config.rounding)}</select></label>
     <div class="settings-checks"><label><input type="checkbox" id="app-grouping"${checked(config.grouping)}> 千分位</label><label><input type="checkbox" id="app-pinned"${checked(config.pinned)}> 手機固定計算結果</label></div></div>
-    <h3>本機資料</h3><p class="hint">備份包含設定、收藏、最近使用與已儲存的計算紀錄。匯入前會要求確認。</p>
+    <h3>資料備份</h3><p class="hint">備份包含設定、收藏、最近使用與已儲存的計算紀錄。匯入前會要求確認。</p>
     <div class="dialog-actions">${button('匯出 JSON','export-json','download')}${button('匯入 JSON','import-json','list')}<input id="backup-file" type="file" accept=".json,application/json" hidden></div>
     <h3>安裝與離線</h3><p class="hint">${offlineReady?'離線快取已就緒。':'首次讀取完成後會建立離線快取。'} iPhone 或 iPad 可在 Safari 分享選單選擇「加入主畫面」。Chrome 或 Edge 可由瀏覽器的安裝選單加入。</p>
     ${installPrompt?button('安裝工具箱','install','download','button primary'):''}</div>`);
@@ -390,7 +444,7 @@ async function importFile(file) {
   try {
     if (file.size>8_000_000) throw Error('備份檔案過大。');
     incoming=decodeState(await file.text());
-    modal('還原個人資料',`<div class="dialog-body"><p>這份備份有 ${incoming.records.length} 筆紀錄、${incoming.favorites.length} 個收藏。還原會取代此瀏覽器的個人資料。</p>
+    modal('還原個人資料',`<div class="dialog-body"><p>這份備份有 ${incoming.records.length} 筆紀錄、${incoming.favorites.length} 個收藏。${signedIn?'收藏及紀錄會合併到目前帳號。':'還原會取代此瀏覽器的訪客資料。'}</p>
       <div class="dialog-actions">${button('取消','close-dialog',null)}${button('還原備份','confirm-import','download','button primary')}</div></div>`);
   } catch (error) {flash(error.message);}
 }
@@ -484,14 +538,30 @@ async function action(node) {
     case 'theme': state.settings.theme=document.documentElement.dataset.theme==='dark'?'light':'dark';applySettings();save();break;
     case 'browse': go('all');break;
     case 'settings': settingsView();break;
+    case 'sign-in':
+      node.disabled=true;
+      try {await accountSync.signIn();}
+      catch(error) {flash(error.message);}
+      finally {node.disabled=false;}
+      break;
+    case 'sign-out': await accountSync.signOut();flash('已登出，現在使用訪客模式');break;
+    case 'merge-guest': {
+      if(!accountSync.ready) break;
+      const visitor=workspace.load();
+      modal('合併訪客資料',`<div class="dialog-body"><p>將這個瀏覽器的 ${visitor.records.length} 筆訪客紀錄與 ${visitor.favorites.length} 個收藏合併到 ${esc(signedIn.label)}。</p>
+        <div class="dialog-actions">${button('取消','settings',null)}${button('確認合併','confirm-merge-guest',null,'button primary')}</div></div>`);
+      break;
+    }
+    case 'confirm-merge-guest':
+      if(signedIn && accountSync.ready) {Object.assign(state,mergeGuest(state,workspace.load()));save();renderPage();settingsView();flash('訪客資料已合併');}
+      break;
     case 'close-dialog': dialog.close();break;
     case 'favorite': {
       const included=state.favorites.includes(id);
       state.favorites=included?state.favorites.filter(item=>item!==id):[...state.favorites,id];
       save();
       if (tool) {
-        node.setAttribute('aria-pressed',String(!included));
-        node.classList.toggle('starred',!included);$('span',node).textContent=included?'收藏':'已收藏';
+        setStar(node,!included);
       } else renderPage();
       flash(included?'已取消收藏':'已加入收藏');break;
     }
@@ -516,14 +586,22 @@ async function action(node) {
     }
     case 'delete-record': {
       const existing=state.records.find(r=>r.id===id);
-      if (existing) modal('刪除計算紀錄',`<div class="dialog-body"><p>要刪除「${esc(existing.name)}」這筆本機紀錄嗎？</p><div class="dialog-actions">${button('取消','close-dialog',null)}
+      if (existing) modal('刪除計算紀錄',`<div class="dialog-body"><p>要刪除「${esc(existing.name)}」這筆紀錄嗎？${signedIn?'登入同一帳號的其他裝置也會同步刪除。':''}</p><div class="dialog-actions">${button('取消','close-dialog',null)}
       ${button('刪除紀錄','confirm-delete','clear','button danger',`data-id="${esc(id)}"`)}</div></div>`);
       break;
     }
     case 'confirm-delete': state.records=state.records.filter(r=>r.id!==id);save();dialog.close();renderPage();flash('已刪除計算紀錄');break;
     case 'export-json': download('GeneBlue-備份.json',JSON.stringify(state,null,2),'application/json');break;
-    case 'import-json': $('#backup-file').click();break;
-    case 'confirm-import': if(incoming){state=incoming;incoming=null;save();applySettings();dialog.close();renderPage();flash('已還原個人資料');}break;
+    case 'import-json':
+      if(signedIn&&!accountSync.ready) flash('請等帳號資料載入後再匯入。');
+      else $('#backup-file').click();
+      break;
+    case 'confirm-import':
+      if(incoming){
+        state=signedIn?{...state,...mergeGuest(state,incoming)}:incoming;
+        incoming=null;save();applySettings();dialog.close();renderPage();flash('已還原個人資料');
+      }
+      break;
     case 'paste': pasteView();break;
     case 'new-row':
     case 'duplicate-row': {
@@ -563,10 +641,12 @@ document.addEventListener('click',event=>{
   if (node) action(node).catch(()=>flash('操作未完成，請重試。'));
 });
 dialog.addEventListener('click',event=>{if(event.target===dialog) dialog.close();});
-window.addEventListener('online',offlineLabel);
+window.addEventListener('online',()=>{offlineLabel();accountSync.flush();});
 window.addEventListener('offline',offlineLabel);
 window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();installPrompt=event;});
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('./service-worker.js').then(()=>navigator.serviceWorker.ready).then(()=>{offlineReady=true;offlineLabel();}).catch(()=>offlineLabel());
 }
 applySettings();offlineLabel();renderPage();
+
+if(accountAvailable) accountSync.start().catch(()=>{syncStatus='目前無法連線至雲端';});

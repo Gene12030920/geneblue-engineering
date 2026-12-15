@@ -82,7 +82,7 @@ export function home(state,quick) {
       <section class="panel activity-panel">${titleRow('最近計算紀錄',allLink('history','查看全部'))}${recordList(state.records.filter(r=>registry[r.tool]).slice(0,3),true)}</section>
       <section class="panel activity-panel">${titleRow('最近使用')}${recent.length?`<div class="recent-list">${recent.map(id=>`<a href="#/tool/${id}">${icon(registry[id].icon,17)}<span>${esc(registry[id].name)}</span>${icon('chevron',14)}</a>`).join('')}</div>`:'<p class="subtle-empty">開啟工具後會顯示在這裡。</p>'}</section>
     </div>
-  </div><footer class="footer"><b>GeneBlue Engineering</b><span>工程計算工具箱 · v1.0.0</span></footer>`;
+  </div><footer class="footer"><b>GeneBlue Engineering</b><span>工程計算工具箱 · v1.1.0</span></footer>`;
 }
 
 export function browseView(page,state) {
